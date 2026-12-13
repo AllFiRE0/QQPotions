@@ -1,0 +1,306 @@
+# ==========================================================
+#  QQPotions
+#  Text fields support, in any combination:
+#    legacy codes  &c &l &r ...
+#    legacy hex    &#RRGGBB  or  &x&R&R&G&G&B&B
+#    MiniMessage   <red> <bold> <#RRGGBB> <gradient:red:blue>
+#  Placeholders are written in {curly_braces}.
+#  Item names and lore are never italic unless you ask for <italic> / &o.
+# ==========================================================
+
+# Print verbose diagnostics to the server console. Keep false in production.
+debug: false
+
+# Potion effect levels, durations and colours are read from the potions the
+# player actually puts in (vanilla values are preserved). The configuration
+# below only caps levels and controls the display.
+
+# Every mechanic below has its own `enabled` switch and its own permission:
+#   anvil          anvil.enabled           qqpotions.anvil.use
+#   cauldron       cauldron.enabled        qqpotions.cauldron.use
+#   barrel-aging   barrel-aging.enabled    qqpotions.barrel.use
+#   arrow-crafting arrow-crafting.enabled  qqpotions.craft.arrow
+#   extract        extract.enabled         qqpotions.extract
+# (The old features.anvil / features.cauldron keys are still read when the new
+# `enabled` key is missing.)
+
+# ---------------- Custom arrows ----------------
+# 8 arrows + one QQPotions potion (normal, splash or lingering) -> 8 custom
+# tipped arrows carrying the potion effects, colour, name and lore.
+arrow-crafting:
+  enabled: true
+  # Name and lore of the arrows are generated exactly like the potion's, and the
+  # arrow takes the colour of the potion.
+  permission: "qqpotions.craft.arrow"
+
+# ---------------- Effect extraction ----------------
+# Put a QQPotions potion (single item) or custom tipped arrow in the first anvil
+# slot and an empty glass bottle in the second slot to move one effect into the
+# bottle. Repeat with more bottles to remove more effects. The strongest
+# extractable effect is taken first.
+#
+# Tipped arrows apply 1/8 of a potion duration, so extraction from an arrow
+# scales the bottle by stackAmount / 8: one arrow gives a 1/8-duration potion,
+# a full stack of 8 gives the original duration. Instant effects cannot be
+# scaled and therefore need a full stack of 8 arrows. Larger arrow stacks are
+# rejected so no effect value is silently lost; split them into stacks of 8.
+extract:
+  enabled: true
+  permission: "qqpotions.extract"
+  free-permission: "qqpotions.extract.free"
+  xp-cost-levels: 0
+
+# ---------------- Anvil mixing ----------------
+anvil:
+  enabled: true
+  # false = two potions that share ANY effect (same or different level / duration)
+  # cannot be combined: the anvil shows no result, so nothing is ever lost.
+  allow-same-effects: false
+  # Base maximum number of distinct effects a combined potion may have.
+  # Players with qqpotions.mixstack.<number> can raise this for themselves.
+  max-effects: 4
+  # Permission required to combine potions.
+  use-permission: "qqpotions.anvil.use"
+  # Permission that bypasses the experience cost.
+  free-permission: "qqpotions.anvil.free"
+  # Per-player override permission prefix. qqpotions.mixstack.5 grants 5 effects.
+  stack-permission-prefix: "qqpotions.mixstack."
+  # Experience LEVELS taken from the player when the result is picked up.
+  # cost = base + per-effect * effects + per-level * sum(levels) + per-rarity * tier
+  # The result is not limited by the vanilla 40-level limit.
+  xp-cost:
+    base: 1
+    per-effect: 1
+    per-level: 0
+    per-rarity: 1
+    # Hard cap for the cost, 0 = no cap.
+    max: 0
+  # Use the rarity name (see display.rarity) for the result, exactly like the
+  # cauldron and barrel do. Set false to use result-name for every anvil result.
+  use-rarity-name: true
+  # Fallback display name when use-rarity-name is false.
+  result-name: "&dОбъединённое зелье"
+  # Message sent when a combination would exceed the effect limit.
+  too-many-effects-message: "&cСлишком много эффектов! Максимум: &e{max}"
+  # Message sent when the player cannot pay the experience cost.
+  not-enough-xp-message: "&cНужно &e{levels}&c уровней опыта."
+
+# ---------------- Cauldron brewing ----------------
+# Right-click the cauldron with a potion (or gunpowder / dragon breath) to load
+# it, right-click with an empty glass bottle to collect the finished brew.
+cauldron:
+  enabled: true
+  # Give the empty glass bottle back after a potion was poured into the cauldron.
+  return-empty-bottle: true
+  # true = handle the click before other plugins (needed when TheBrewingProject
+  # or another plugin also reacts to cauldron clicks and cancels it first).
+  # Protection plugins that run later cannot veto it, set false if you rely on them.
+  run-before-other-plugins: true
+  # Particle + sound animation when an ingredient is loaded.
+  add-particles: true
+  # Maximum number of distinct effects in the finished potion.
+  max-effects: 4
+  # Maximum number of potions per cauldron. Gunpowder / dragon breath (form)
+  # do not count. A potion that would exceed max-effects is refused when added.
+  max-ingredients: 5
+  # Seconds the brew must sit in the cauldron before it can be collected.
+  brew-time-seconds: 60
+  # Permission required to add ingredients and collect the brew.
+  use-permission: "qqpotions.cauldron.use"
+  # Whether items are consumed in creative mode.
+  consume-in-creative: true
+  # Show brewing particles above the cauldron while it brews.
+  particles: true
+  # Items that change the output form. Gunpowder => splash, dragon breath => lingering.
+  # If neither is present the output is a normal drinkable potion.
+  form:
+    splash-ingredient: GUNPOWDER
+    lingering-ingredient: DRAGON_BREATH
+
+# ---------------- Display / formatting ----------------
+# Formatting can mix legacy codes and MiniMessage:
+#   "&7Эффекты:"                      legacy colour
+#   "&#FFD700Эффекты:"                legacy hex
+#   "<gray>Эффекты:</gray>"           MiniMessage
+#   "<gradient:#FFD700:#FF8C00>{effect}</gradient>"  gradient
+# Item names and lore are never italic unless you use <italic> or &o.
+display:
+  # How the tooltip lists effects:
+  #   CUSTOM  - only the plugin lore below (vanilla potion section is hidden)
+  #   VANILLA - only Minecraft's own potion lines, no plugin effect lore
+  #   BOTH    - both lists (may look duplicated)
+  # CUSTOM keeps level and duration together, e.g. "Регенерация II (00:05)",
+  # and shows only the level for instant effects, e.g. "Моментальный урон II".
+  effect-list: CUSTOM
+  # Lore header. Set to "" to hide it.
+  lore-header: "&7Эффекты:"
+  # One line per effect.
+  # Placeholders: {color} {effect} {level} {numeral} {duration}
+  effect-line: "{color}{effect} {numeral}"
+  # Line used when the effect has a duration; keeps level and time together.
+  effect-line-timed: "{color}{effect} {numeral} &8({duration})"
+  # Harmful effects (the red ones in vanilla: slowness, poison, instant damage,
+  # wind charged, weaving, oozing, infested, ...) get a skull after the level and
+  # time, e.g. "Замедление II (00:30) ☠". Works on potions, arrows and bottles.
+  # Put {danger} in the lines above to choose where it goes; without it the
+  # skull is appended to the end of the line.
+  danger:
+    enabled: true
+    symbol: "&c☠"
+    separator: " "
+    effects:
+      - slowness
+      - mining_fatigue
+      - instant_damage
+      - nausea
+      - blindness
+      - hunger
+      - weakness
+      - poison
+      - wither
+      - levitation
+      - unluck
+      - darkness
+      - wind_charged
+      - weaving
+      - oozing
+      - infested
+  # Legacy extra duration line. Leave false to use effect-line-timed instead.
+  show-duration: false
+  duration-line: "&8  {duration}"
+  # Roman numerals for effect levels. Add more entries if you raise max levels.
+  level-numerals:
+    - "I"
+    - "II"
+    - "III"
+    - "IV"
+    - "V"
+    - "VI"
+    - "VII"
+    - "VIII"
+    - "IX"
+    - "X"
+  # Display names for effect keys. Missing keys are prettified automatically.
+  effect-names:
+    speed: "Скорость"
+    slowness: "Замедление"
+    haste: "Спешка"
+    mining_fatigue: "Усталость"
+    strength: "Сила"
+    instant_health: "Мгновенное лечение"
+    instant_damage: "Мгновенный урон"
+    jump_boost: "Прыгучесть"
+    nausea: "Тошнота"
+    regeneration: "Регенерация"
+    resistance: "Сопротивление"
+    fire_resistance: "Огнестойкость"
+    water_breathing: "Подводное дыхание"
+    invisibility: "Невидимость"
+    blindness: "Слепота"
+    night_vision: "Ночное зрение"
+    hunger: "Голод"
+    weakness: "Слабость"
+    poison: "Отравление"
+    wither: "Иссушение"
+    health_boost: "Прибавка здоровья"
+    absorption: "Поглощение"
+    saturation: "Насыщение"
+    glowing: "Свечение"
+    levitation: "Левитация"
+    luck: "Удача"
+    unluck: "Неудача"
+    slow_falling: "Медленное падение"
+    conduit_power: "Сила проводника"
+    dolphins_grace: "Грация дельфина"
+    bad_omen: "Дурное предзнаменование"
+    hero_of_the_village: "Герой деревни"
+    darkness: "Тьма"
+    trial_omen: "Зловещее предзнаменование"
+    raid_omen: "Зловещее предзнаменование рейда"
+    wind_charged: "Ветряной заряд"
+    weaving: "Плетение"
+    oozing: "Слизь"
+    infested: "Заражение"
+  # Rarity per effect level. The item title uses "name"; every effect line uses
+  # the "lore-color" belonging to that effect's level.
+  rarity:
+    1:
+      name: "&fСвареное зелье"
+      rarity: COMMON
+      lore-color: "&f"
+    2:
+      name: "&eСвареное зелье"
+      rarity: UNCOMMON
+      lore-color: "&e"
+    3:
+      name: "&dСвареное зелье"
+      rarity: RARE
+      lore-color: "&d"
+    4:
+      name: "&bСвареное зелье"
+      rarity: EPIC
+      lore-color: "&b"
+    5:
+      name: "&cСвареное зелье"
+      rarity: EPIC
+      lore-color: "&c"
+
+# ---------------- Effect level limits ----------------
+# 1-based levels. Anything not listed uses default-max-level.
+# An effect can never exceed its own limit, in the anvil, cauldron or barrel.
+effect-max-levels:
+  default-max-level: 5
+  speed: 3
+  instant_health: 2
+  instant_damage: 2
+
+# ---------------- Barrel aging ----------------
+barrel-aging:
+  # Disabled by default. Only vanilla barrels are supported.
+  enabled: false
+  # Only players with this permission can start aging potions in a barrel.
+  permission: "qqpotions.barrel.use"
+  # Seconds needed to advance one level, keyed by the CURRENT tier.
+  # Example: tier 1 -> 2 after 300s, tier 2 -> 3 after another 200s.
+  seconds-per-level:
+    1: 300
+    2: 200
+    3: 150
+    4: 100
+  # Absolute maximum effect level after aging. When omitted (or <= 0) it is
+  # derived from effect-max-levels automatically, so a vanilla effect capped at
+  # level 3 can never become level 4 or 5 in a barrel.
+  # max-level: 4
+  # Notify the owner (if online) when a stored potion becomes stronger.
+  notify-owner: true
+  messages:
+    started: "&aЗелье помещено в бочку для выдержки."
+    aged: "&aЗелье настоялось и стало крепче!"
+
+# ---------------- Messages ----------------
+# Any message can go to the action bar instead of the chat by starting it with
+#   actionbar:<seconds>!   e.g.  "actionbar:3! &dЗелье варится ещё {time} сек."
+# Colours work the same (&c, &#RRGGBB, <gradient:...>). Good for messages that
+# can be spammed by repeated clicks.
+messages:
+  reloaded: "&aQQPotions перезагружен."
+  no-permission: "&cНедостаточно прав."
+  player-only: "&cКоманда доступна только игрокам."
+  inventory-full: "&cВ инвентаре нет места."
+  extract:
+    nothing-to-extract: "&cУ предмета нет эффектов для снятия."
+    split-stack: "&eРазделите стак: для снятия эффекта нужен один предмет."
+    arrow-stack-too-big: "&eДля снятия эффекта со стрел используйте стак не больше 8 штук."
+    instant-needs-full-stack: "&eМгновенный эффект со стрелы снимается только из полного стака (8 стрел)."
+  cauldron:
+    need-water: "actionbar:2! &cКотёл должен быть наполнен водой."
+    ingredient-added: "actionbar:2! &aИнгредиент добавлен. Ингредиентов: &e{count}&a/&e{max}"
+    full: "actionbar:2! &cВ котле уже максимум ингредиентов!"
+    form-present: "actionbar:2! &eЭтот компонент уже добавлен."
+    too-many-effects: "actionbar:3! &cСлишком много разных эффектов! Максимум в котле: &e{max}"
+    started: "&aЗелье варится... Подождите &e{time}&a секунд."
+    not-ready: "actionbar:2! &eЗелье ещё варится: осталось &e{time}&e сек."
+    ready: "&aЗелье готово! Возьмите его пустой бутылочкой."
+    collected: "&aВы забрали сваренное зелье!"
+    no-effects: "&cВ котле нет зелий с эффектами."
+    inventory-full: "&eИнвентарь полон, зелье выпало рядом."

@@ -1,0 +1,51 @@
+name: QQPotions
+version: '1.0.0'
+main: dev.lqdfire.qqpotions.QQPotionsPlugin
+api-version: '1.21'
+authors: [ AllFiRE0 ]
+description: Anvil potion mixing, cauldron brewing and optional barrel aging.
+commands:
+  qqpotions:
+    description: Manage QQPotions.
+    usage: /qqpotions <reload>
+    aliases: [ qqp ]
+permissions:
+  qqpotions.anvil.use:
+    description: Allows combining potions in an anvil.
+    default: true
+  qqpotions.anvil.free:
+    description: Bypasses the anvil experience cost.
+    default: op
+  qqpotions.cauldron.use:
+    description: Allows brewing potions in a cauldron.
+    default: true
+  qqpotions.craft.arrow:
+    description: Allows crafting custom arrows from QQPotions potions.
+    default: true
+  qqpotions.extract:
+    description: Allows extracting one potion effect with an empty bottle in an anvil.
+    default: true
+  qqpotions.extract.free:
+    description: Bypasses the extraction experience cost.
+    default: op
+  qqpotions.barrel.use:
+    description: Allows aging potions in barrels (when barrel-aging is enabled).
+    default: true
+  qqpotions.admin:
+    description: Allows reloading QQPotions.
+    default: op
+  qqpotions.mixstack.4:
+    description: Raises the anvil effect limit to 4 for this player.
+    default: false
+  qqpotions.*:
+    description: All QQPotions permissions.
+    default: op
+    children:
+      qqpotions.anvil.use: true
+      qqpotions.anvil.free: true
+      qqpotions.cauldron.use: true
+      qqpotions.barrel.use: true
+      qqpotions.craft.arrow: true
+      qqpotions.extract: true
+      qqpotions.extract.free: true
+      qqpotions.admin: true
