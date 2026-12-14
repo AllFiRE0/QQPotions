@@ -15,18 +15,12 @@ import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.RecipeChoice;
-import org.bukkit.inventory.ShapelessRecipe;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.PotionMeta;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionType;
 
 import java.util.List;
 
 /**
- * Crafting-table recipe: 8 arrows + one QQPotions potion gives 8 custom tipped
- * arrows. The output is rebuilt from the potion currently in the grid both on
+ * Uses the vanilla tipped arrow recipe: 8 arrows around one QQPotions LINGERING
+ * potion give 8 custom tipped arrows (the result is swapped here). The output is rebuilt from the potion currently in the grid both on
  * preview and on take, so a stale or modified result cannot be used to duplicate
  * effects or bypass the permission.
  */
@@ -47,26 +41,15 @@ public final class ArrowCraftListener implements Listener {
         this.recipeKey = new NamespacedKey(plugin, "arrow_from_potion");
     }
 
-    /** Registers or removes the recipe when the feature is toggled by a reload. */
+    /**
+     * No recipe of our own: the vanilla tipped arrow recipe (8 arrows around a
+     * lingering potion) already accepts our lingering potions, and the recipe book
+     * keeps showing its normal entry. We only swap the result. This also removes the
+     * extra recipe that older versions registered.
+     */
     public void syncRecipe() {
         Bukkit.removeRecipe(recipeKey);
-        if (!config.arrowCraftEnabled()) {
-            plugin.debug("arrow crafting disabled; recipe removed");
-            return;
-        }
-        final ShapelessRecipe recipe = new ShapelessRecipe(recipeKey,
-                new ItemStack(Material.TIPPED_ARROW, ARROW_COUNT));
-        for (int i = 0; i < ARROW_COUNT; i++) {
-            recipe.addIngredient(new RecipeChoice.MaterialChoice(Material.ARROW));
-        }
-        recipe.addIngredient(new RecipeChoice.MaterialChoice(
-                Material.POTION, Material.SPLASH_POTION, Material.LINGERING_POTION));
-        try {
-            Bukkit.addRecipe(recipe);
-            plugin.debug("arrow crafting recipe registered");
-        } catch (final IllegalStateException exception) {
-            plugin.getLogger().warning("Could not register the arrow crafting recipe: " + exception.getMessage());
-        }
+        plugin.debug("arrow crafting uses the vanilla recipe (enabled=" + config.arrowCraftEnabled() + ")");
     }
 
     public void unregister() {
@@ -78,6 +61,15 @@ public final class ArrowCraftListener implements Listener {
         if (!config.arrowCraftEnabled() || event.isRepair()) {
             return;
         }
+        if (config.debugEnabled() && event.getInventory() instanceof CraftingInventory dbg
+                && dbg.getMatrix().length == 9 && dbg.getMatrix()[4] != null
+                && PotionItemFactory.isPotion(dbg.getMatrix()[4])) {
+            plugin.debug("arrow craft check: centre=" + dbg.getMatrix()[4].getType()
+                    + " isQQ=" + factory.isQQPotion(dbg.getMatrix()[4])
+                    + " layoutOk=" + (layout(dbg.getMatrix()) != null)
+                    + " recipe=" + (event.getRecipe() instanceof org.bukkit.Keyed k ? k.getKey() : event.getRecipe())
+                    + " effects=" + PotionItemFactory.describe(factory.readEffects(dbg.getMatrix()[4])));
+        }
         if (!(event.getInventory() instanceof CraftingInventory inventory)) {
             return;
         }
@@ -86,7 +78,7 @@ public final class ArrowCraftListener implements Listener {
             // Never let a QQPotions potion fall through to the vanilla recipe (for
             // example when the grid holds a malformed layout), and never let our
             // own shapeless template survive with the wrong contents.
-            if (hasPotion(inventory.getMatrix())
+            if (hasQQPotion(inventory.getMatrix())
                     || event.getRecipe() instanceof org.bukkit.Keyed keyed && recipeKey.equals(keyed.getKey())) {
                 inventory.setResult(null);
             }
@@ -95,12 +87,7 @@ public final class ArrowCraftListener implements Listener {
 
         final Player player = event.getView().getPlayer() instanceof Player online ? online : null;
         if (!factory.isQQPotion(layout.potion())) {
-            // Our recipe overlaps the vanilla tipped-arrow layout. Keep vanilla
-            // behaviour for ordinary lingering potions and produce nothing for
-            // ordinary drinkable/splash potions, exactly as before.
-            inventory.setResult(layout.potion().getType() == Material.LINGERING_POTION
-                    ? vanillaTippedArrow(layout.potion())
-                    : null);
+            // Ordinary lingering potions keep the vanilla result untouched.
             return;
         }
 
@@ -155,65 +142,34 @@ public final class ArrowCraftListener implements Listener {
     }
 
     /**
-     * Exactly eight arrows (one stack or spread over slots) and one potion, with
-     * no other items in the grid. Minecraft's own tipped-arrow recipe accepts a
-     * stacked arrow slot, so requiring eight separate slots would block a valid
-     * and expected layout.
+     * The vanilla tipped arrow layout: arrows in the eight outer slots of the 3x3
+     * grid and a lingering potion in the centre, nothing else. Only lingering
+     * potions count, exactly like in vanilla.
      */
     private static Layout layout(final ItemStack[] matrix) {
-        ItemStack potion = null;
-        int arrows = 0;
-        for (final ItemStack item : matrix) {
-            if (item == null || item.getType().isAir()) {
-                continue;
-            }
-            if (item.getType() == Material.ARROW) {
-                arrows += item.getAmount();
-                if (arrows > ARROW_COUNT) {
-                    return null;
-                }
-                continue;
-            }
-            if (PotionItemFactory.isPotion(item)) {
-                if (potion != null) {
-                    return null;
-                }
-                potion = item;
-                continue;
-            }
+        if (matrix == null || matrix.length != 9) {
             return null;
         }
-        return potion != null && arrows == ARROW_COUNT ? new Layout(potion) : null;
+        for (int slot = 0; slot < 9; slot++) {
+            final ItemStack item = matrix[slot];
+            if (slot == 4) {
+                if (item == null || item.getType() != Material.LINGERING_POTION || item.getAmount() < 1) {
+                    return null;
+                }
+            } else if (item == null || item.getType() != Material.ARROW) {
+                return null;
+            }
+        }
+        return new Layout(matrix[4]);
     }
 
-    private static boolean hasPotion(final ItemStack[] matrix) {
+    private boolean hasQQPotion(final ItemStack[] matrix) {
         for (final ItemStack item : matrix) {
-            if (item != null && PotionItemFactory.isPotion(item)) {
+            if (item != null && factory.isQQPotion(item)) {
                 return true;
             }
         }
         return false;
-    }
-
-    /** Vanilla-equivalent tipped arrow for a plain lingering potion. */
-    private static ItemStack vanillaTippedArrow(final ItemStack lingering) {
-        final ItemStack result = new ItemStack(Material.TIPPED_ARROW, ARROW_COUNT);
-        final ItemMeta raw = result.getItemMeta();
-        if (!(raw instanceof PotionMeta out) || !(lingering.getItemMeta() instanceof PotionMeta source)) {
-            return result;
-        }
-        final PotionType base = source.getBasePotionType();
-        if (base != null) {
-            out.setBasePotionType(base);
-        }
-        if (source.getColor() != null) {
-            out.setColor(source.getColor());
-        }
-        for (final PotionEffect effect : source.getCustomEffects()) {
-            out.addCustomEffect(effect, true);
-        }
-        result.setItemMeta(out);
-        return result;
     }
 
     private record Layout(ItemStack potion) {

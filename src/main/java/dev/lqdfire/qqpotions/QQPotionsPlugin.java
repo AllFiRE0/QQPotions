@@ -44,6 +44,7 @@ public final class QQPotionsPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CauldronListener(this, config, factory, cauldronManager), this);
         getServer().getPluginManager().registerEvents(new BarrelListener(this, config, barrelManager), this);
         getServer().getPluginManager().registerEvents(arrowCraftListener, this);
+        getServer().getPluginManager().registerEvents(new dev.lqdfire.qqpotions.potion.LegacyUidListener(factory), this);
         arrowCraftListener.syncRecipe();
 
         final PluginCommand command = getCommand("qqpotions");

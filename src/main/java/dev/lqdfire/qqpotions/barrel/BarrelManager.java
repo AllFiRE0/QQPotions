@@ -186,12 +186,20 @@ public final class BarrelManager {
         final List<EffectEntry> upgraded = new ArrayList<>(effects.size());
         boolean anyUpgraded = false;
         for (final EffectEntry effect : effects) {
-            final int max = Math.min(config.barrelMaxLevel(), config.maxLevel(effect.key()));
-            final int level = Math.min(max, effect.level() + 1);
+            final int max = Math.min(Math.min(config.barrelMaxLevel(), config.maxLevel(effect.key())),
+                    config.barrelMaxLevelFor(effect.key()));
+            final int level = config.barrelAllows(effect.key())
+                    ? Math.min(max, effect.level() + 1) : effect.level();
             if (level > effect.level()) {
                 anyUpgraded = true;
+                final int bonus = config.barrelDurationBonusTicks(effect.key());
+                final int duration = effect.type().isInstant() || bonus <= 0 ? effect.durationTicks()
+                        : (int) Math.min((long) effect.durationTicks() + bonus,
+                        Math.min(config.maxDurationTicks(effect.key()), Integer.MAX_VALUE - 1));
+                upgraded.add(new EffectEntry(effect.type(), level, Math.max(effect.durationTicks(), duration)));
+            } else {
+                upgraded.add(effect);
             }
-            upgraded.add(effect.withLevel(level));
         }
 
         if (!anyUpgraded) {

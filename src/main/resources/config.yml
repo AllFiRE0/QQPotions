@@ -25,8 +25,9 @@ debug: false
 # `enabled` key is missing.)
 
 # ---------------- Custom arrows ----------------
-# 8 arrows + one QQPotions potion (normal, splash or lingering) -> 8 custom
-# tipped arrows carrying the potion effects, colour, name and lore.
+# Exactly like vanilla: 8 arrows around one LINGERING QQPotions potion -> 8 custom
+# tipped arrows carrying the potion effects, colour, name and lore. Drinkable and
+# splash potions cannot be used. No extra recipe is added: the vanilla one is used.
 arrow-crafting:
   enabled: true
   # Name and lore of the arrows are generated exactly like the potion's, and the
@@ -245,14 +246,253 @@ display:
       rarity: EPIC
       lore-color: "&c"
 
-# ---------------- Effect level limits ----------------
-# 1-based levels. Anything not listed uses default-max-level.
-# An effect can never exceed its own limit, in the anvil, cauldron or barrel.
+# ---------------- Effect settings ----------------
+# One block per vanilla effect. Anything missing uses the defaults below.
+#   max-level            highest level (1-based) in the anvil, cauldron and barrel
+#   max-duration         longest allowed duration in SECONDS, 0 = no limit
+#   barrel               false = this effect is never upgraded in a barrel
+#   barrel-max-level     highest level a barrel can age it to (capped by max-level)
+#   barrel-duration-bonus seconds added to the duration on every barrel upgrade
+# An effect can never exceed its own limits, wherever the potion comes from.
+# (The old effect-max-levels.<effect> keys are still read if you keep them.)
 effect-max-levels:
   default-max-level: 5
-  speed: 3
-  instant_health: 2
-  instant_damage: 2
+
+effects:
+  speed:
+    max-level: 3
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 3
+    barrel-duration-bonus: 0
+  slowness:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  haste:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  mining_fatigue:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  strength:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  instant_health:
+    max-level: 2
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 2
+    barrel-duration-bonus: 0
+  instant_damage:
+    max-level: 2
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 2
+    barrel-duration-bonus: 0
+  jump_boost:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  nausea:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  regeneration:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  resistance:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  fire_resistance:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  water_breathing:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  invisibility:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  blindness:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  night_vision:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  hunger:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  weakness:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  poison:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  wither:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  health_boost:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  absorption:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  saturation:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  glowing:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  levitation:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  luck:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  unluck:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  slow_falling:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  conduit_power:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  dolphins_grace:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  bad_omen:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  hero_of_the_village:
+    max-level: 5
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 5
+    barrel-duration-bonus: 0
+  darkness:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  trial_omen:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  raid_omen:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  wind_charged:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  weaving:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  oozing:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
+  infested:
+    max-level: 1
+    max-duration: 0
+    barrel: true
+    barrel-max-level: 1
+    barrel-duration-bonus: 0
 
 # ---------------- Barrel aging ----------------
 barrel-aging:
