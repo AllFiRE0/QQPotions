@@ -54,7 +54,8 @@ public final class PotionItemFactory {
     private final NamespacedKey keyIdentity;
     private final NamespacedKey keyTier;
     private final NamespacedKey keyOrigin;
-    private final NamespacedKey keyUid;
+    /** Legacy per-item random id (v1.0). No longer written; stripped from old items so they can stack. */
+    private final NamespacedKey keyLegacyUid;
     private final NamespacedKey keyOwner;
     private final NamespacedKey keyNextAge;
 
@@ -65,7 +66,7 @@ public final class PotionItemFactory {
         this.keyIdentity = new NamespacedKey(plugin, "identity");
         this.keyTier = new NamespacedKey(plugin, "tier");
         this.keyOrigin = new NamespacedKey(plugin, "origin");
-        this.keyUid = new NamespacedKey(plugin, "uid");
+        this.keyLegacyUid = new NamespacedKey(plugin, "uid");
         this.keyOwner = new NamespacedKey(plugin, "owner");
         this.keyNextAge = new NamespacedKey(plugin, "next_age_at");
     }
@@ -218,7 +219,10 @@ public final class PotionItemFactory {
             colors.add(sample.color());
             for (final EffectEntry raw : sample.effects()) {
                 final int level = Math.min(raw.level(), config.maxLevel(raw.key()));
-                final EffectEntry capped = new EffectEntry(raw.type(), level, raw.durationTicks());
+                final int duration = raw.type().isInstant()
+                        ? raw.durationTicks()
+                        : Math.min(raw.durationTicks(), config.maxDurationTicks(raw.key()));
+                final EffectEntry capped = new EffectEntry(raw.type(), level, duration);
                 merged.merge(capped.key(), capped, PotionItemFactory::stronger);
             }
         }
@@ -408,6 +412,63 @@ public final class PotionItemFactory {
         return isArrow(source) && source.getAmount() > ARROW_DURATION_DIVISOR;
     }
 
+    /**
+     * Removes the legacy random {@code uid} from an item in place. Items created by
+     * older versions carry it, which makes otherwise identical arrows and potions
+     * refuse to stack. Returns true if the item was changed.
+     */
+    public boolean stripLegacyUid(final @Nullable ItemStack stack) {
+        if (stack == null || !isCustomEffectItem(stack)) {
+            return false;
+        }
+        boolean changed = false;
+        final ItemMeta meta = stack.getItemMeta();
+        if (meta != null && meta.getPersistentDataContainer().has(keyLegacyUid, PersistentDataType.STRING)) {
+            meta.getPersistentDataContainer().remove(keyLegacyUid);
+            stack.setItemMeta(meta);
+            changed = true;
+        }
+        return migrateName(stack) || changed;
+    }
+
+    /**
+     * Older items carried the generated name as custom_name, which the vanilla recipe
+     * book skips. Moves it to item_name, but only when it is exactly a name this
+     * plugin generates, so a name given by a player is never touched.
+     */
+    private boolean migrateName(final @NotNull ItemStack stack) {
+        final Component custom = stack.getData(DataComponentTypes.CUSTOM_NAME);
+        if (custom == null) {
+            return false;
+        }
+        boolean generated = custom.equals(Text.component(config.anvilResultName()));
+        for (int tier = 1; tier <= 10 && !generated; tier++) {
+            generated = custom.equals(Text.component(config.rarity(tier).name()));
+        }
+        if (!generated) {
+            return false;
+        }
+        stack.setData(DataComponentTypes.ITEM_NAME, custom);
+        stack.unsetData(DataComponentTypes.CUSTOM_NAME);
+        return true;
+    }
+
+    /** Strips the legacy uid from every item of an inventory; returns how many stacks changed. */
+    public int stripLegacyUid(final @Nullable org.bukkit.inventory.Inventory inventory) {
+        if (inventory == null) {
+            return 0;
+        }
+        int changed = 0;
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            final ItemStack item = inventory.getItem(slot);
+            if (item != null && stripLegacyUid(item)) {
+                inventory.setItem(slot, item);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     /* ---------------- Building ---------------- */
 
     public @NotNull ItemStack buildAnvilResult(final @NotNull List<EffectEntry> effects, final int color, final @NotNull Material form) {
@@ -416,21 +477,21 @@ public final class PotionItemFactory {
         final String name = config.anvilUseRarityName()
                 ? config.rarity(tier(effects)).name()
                 : config.anvilResultName();
-        return build(effects, color, form, name, "anvil", null, null, null);
+        return build(effects, color, form, name, "anvil", null, null);
     }
 
     public @NotNull ItemStack buildCauldronResult(final @NotNull List<EffectEntry> effects, final int color,
                                                   final @NotNull Material form, final @Nullable UUID owner) {
         final int tier = tier(effects);
         return build(effects, color, form, config.rarity(tier).name(), "cauldron",
-                owner == null ? null : owner.toString(), null, null);
+                owner == null ? null : owner.toString(), null);
     }
 
     /** Custom tipped arrow carrying the same effects and lore as a potion. */
     public @NotNull ItemStack buildArrowResult(final @NotNull List<EffectEntry> effects, final int color,
                                                final int amount) {
         final ItemStack arrow = build(effects, color, Material.TIPPED_ARROW, config.rarity(tier(effects)).name(),
-                "arrow", null, null, null, arrowLoreEffects(effects));
+                "arrow", null, null, arrowLoreEffects(effects));
         arrow.setAmount(Math.max(1, amount));
         return arrow;
     }
@@ -458,25 +519,22 @@ public final class PotionItemFactory {
         final Color effectColor = effect.type().getColor();
         final int color = effectColor == null ? DEFAULT_COLOR : effectColor.asRGB();
         return build(List.of(effect), color, Material.POTION, config.rarity(effect.level()).name(),
-                "extract", null, null, null);
+                "extract", null, null);
     }
 
     /**
      * Rebuilds a source item with a smaller effect list while keeping its form,
-     * owner, uid, origin and aging timestamp. The stack size is preserved.
+     * owner, origin and aging timestamp. The stack size is preserved.
      */
     public @NotNull ItemStack withEffects(final @NotNull ItemStack source, final @NotNull List<EffectEntry> effects,
                                           final int color) {
         final String origin = readOrigin(source);
         final UUID owner = readOwner(source).orElse(null);
-        final ItemMeta meta = source.getItemMeta();
-        final String uid = meta == null ? null
-                : meta.getPersistentDataContainer().get(keyUid, PersistentDataType.STRING);
         final long nextAge = readNextAge(source);
         final List<EffectEntry> loreEffects = source.getType() == Material.TIPPED_ARROW
                 ? arrowLoreEffects(effects) : null;
         final ItemStack rebuilt = build(effects, color, source.getType(),
-                config.rarity(tier(effects)).name(), origin, owner == null ? null : owner.toString(), uid,
+                config.rarity(tier(effects)).name(), origin, owner == null ? null : owner.toString(),
                 nextAge <= 0L ? null : nextAge, loreEffects);
         rebuilt.setAmount(Math.max(1, source.getAmount()));
         return rebuilt;
@@ -492,21 +550,19 @@ public final class PotionItemFactory {
                                                final long nextAgeAt) {
         final int tier = tier(effects);
         final UUID owner = readOwner(original).orElse(null);
-        final ItemMeta meta = original.getItemMeta();
-        final String uid = meta == null ? null : meta.getPersistentDataContainer().get(keyUid, PersistentDataType.STRING);
         return build(effects, readColor(original), original.getType(), config.rarity(tier).name(),
-                readOrigin(original), owner == null ? null : owner.toString(), uid, nextAgeAt);
+                readOrigin(original), owner == null ? null : owner.toString(), nextAgeAt);
     }
 
     private @NotNull ItemStack build(final @NotNull List<EffectEntry> effects, final int color, final @NotNull Material form,
                                      final @NotNull String displayName, final @NotNull String origin,
-                                     final @Nullable String owner, final @Nullable String uid, final @Nullable Long nextAgeAt) {
-        return build(effects, color, form, displayName, origin, owner, uid, nextAgeAt, null);
+                                     final @Nullable String owner, final @Nullable Long nextAgeAt) {
+        return build(effects, color, form, displayName, origin, owner, nextAgeAt, null);
     }
 
     private @NotNull ItemStack build(final @NotNull List<EffectEntry> effects, final int color, final @NotNull Material form,
                                      final @NotNull String displayName, final @NotNull String origin,
-                                     final @Nullable String owner, final @Nullable String uid, final @Nullable Long nextAgeAt,
+                                     final @Nullable String owner, final @Nullable Long nextAgeAt,
                                      final @Nullable List<EffectEntry> loreEffects) {
         final ItemStack item = new ItemStack(form);
         final ItemMeta rawMeta = item.getItemMeta();
@@ -519,7 +575,6 @@ public final class PotionItemFactory {
             meta.addCustomEffect(effect.toPotionEffect(), true);
         }
         meta.setColor(Color.fromRGB(color));
-        meta.displayName(Text.component(displayName));
         final List<Component> lore = lore(loreEffects == null ? effects : loreEffects);
         meta.lore(lore);
 
@@ -532,7 +587,8 @@ public final class PotionItemFactory {
         pdc.set(keyIdentity, PersistentDataType.STRING, identity(effects));
         pdc.set(keyTier, PersistentDataType.INTEGER, tier);
         pdc.set(keyOrigin, PersistentDataType.STRING, origin);
-        pdc.set(keyUid, PersistentDataType.STRING, uid == null ? UUID.randomUUID().toString() : uid);
+        // Deliberately no per-item unique id: identical items must be byte-for-byte
+        // identical so they stack in inventories and chests and match in shops.
         if (owner != null) {
             pdc.set(keyOwner, PersistentDataType.STRING, owner);
         }
@@ -541,6 +597,11 @@ public final class PotionItemFactory {
         }
 
         item.setItemMeta(meta);
+
+        // item_name, not custom_name: the vanilla recipe book refuses to move items
+        // with a custom name out of the inventory, so renamed potions could never be
+        // auto-filled into the crafting grid.
+        item.setData(DataComponentTypes.ITEM_NAME, Text.component(displayName));
 
         // The vanilla potion section would repeat every effect that the custom lore
         // already lists (and in a different format). In CUSTOM mode hide just that

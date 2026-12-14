@@ -107,6 +107,10 @@ public final class QQConfig {
     private final Map<String, String> effectNames = new LinkedHashMap<>();
     private final Map<String, Integer> effectMaxLevels = new LinkedHashMap<>();
     private int defaultMaxLevel;
+    private final Map<String, Integer> effectMaxDuration = new LinkedHashMap<>();
+    private final Map<String, Integer> effectBarrelMax = new LinkedHashMap<>();
+    private final Map<String, Integer> effectBarrelBonus = new LinkedHashMap<>();
+    private final Set<String> effectBarrelDisabled = new HashSet<>();
     private final Map<Integer, Rarity> rarities = new TreeMap<>();
 
     private int barrelMaxLevel;
@@ -218,14 +222,51 @@ public final class QQConfig {
         }
 
         effectMaxLevels.clear();
+        effectMaxDuration.clear();
+        effectBarrelMax.clear();
+        effectBarrelBonus.clear();
+        effectBarrelDisabled.clear();
         defaultMaxLevel = Math.max(1, raw.getInt("effect-max-levels.default-max-level", 5));
-        final ConfigurationSection maxLevels = raw.getConfigurationSection("effect-max-levels");
-        if (maxLevels != null) {
-            for (final String key : maxLevels.getKeys(false)) {
-                if ("default-max-level".equalsIgnoreCase(key)) {
-                    continue;
+        // Legacy per-effect limits written in the player's own file.
+        final ConfigurationSection legacy = raw.getConfigurationSection("effect-max-levels");
+        final Set<String> legacyKeys = new HashSet<>();
+        if (legacy != null) {
+            for (final String key : legacy.getKeys(false)) {
+                if (!"default-max-level".equalsIgnoreCase(key) && raw.isSet("effect-max-levels." + key)) {
+                    legacyKeys.add(key.toLowerCase(Locale.ROOT));
                 }
-                effectMaxLevels.put(key.toLowerCase(Locale.ROOT), Math.max(1, maxLevels.getInt(key, defaultMaxLevel)));
+            }
+        }
+        final ConfigurationSection effectsSection = raw.getConfigurationSection("effects");
+        final Set<String> allKeys = new HashSet<>(legacyKeys);
+        if (effectsSection != null) {
+            for (final String key : effectsSection.getKeys(false)) {
+                allKeys.add(key.toLowerCase(Locale.ROOT));
+            }
+        }
+        for (final String key : allKeys) {
+            final String base = "effects." + key + ".";
+            int max;
+            if (raw.isSet(base + "max-level")) {
+                max = raw.getInt(base + "max-level", defaultMaxLevel);
+            } else if (legacyKeys.contains(key)) {
+                max = raw.getInt("effect-max-levels." + key, defaultMaxLevel);
+            } else {
+                max = raw.getInt(base + "max-level", defaultMaxLevel);
+            }
+            max = Math.max(1, max);
+            effectMaxLevels.put(key, max);
+            final int duration = raw.getInt(base + "max-duration", 0);
+            if (duration > 0) {
+                effectMaxDuration.put(key, duration);
+            }
+            effectBarrelMax.put(key, Math.max(1, Math.min(max, raw.getInt(base + "barrel-max-level", max))));
+            final int bonus = raw.getInt(base + "barrel-duration-bonus", 0);
+            if (bonus > 0) {
+                effectBarrelBonus.put(key, bonus);
+            }
+            if (!raw.getBoolean(base + "barrel", true)) {
+                effectBarrelDisabled.add(key);
             }
         }
 
@@ -520,6 +561,24 @@ public final class QQConfig {
 
     public String durationLine() {
         return durationLine;
+    }
+
+    /** Duration limit in ticks for an effect, or {@code Integer.MAX_VALUE} when unlimited. */
+    public int maxDurationTicks(final String effectKey) {
+        final Integer seconds = effectMaxDuration.get(effectKey.toLowerCase(Locale.ROOT));
+        return seconds == null ? Integer.MAX_VALUE : seconds * 20;
+    }
+
+    public boolean barrelAllows(final String effectKey) {
+        return !effectBarrelDisabled.contains(effectKey.toLowerCase(Locale.ROOT));
+    }
+
+    public int barrelMaxLevelFor(final String effectKey) {
+        return effectBarrelMax.getOrDefault(effectKey.toLowerCase(Locale.ROOT), maxLevel(effectKey));
+    }
+
+    public int barrelDurationBonusTicks(final String effectKey) {
+        return effectBarrelBonus.getOrDefault(effectKey.toLowerCase(Locale.ROOT), 0) * 20;
     }
 
     public int maxLevel(final String effectKey) {
